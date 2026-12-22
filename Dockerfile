@@ -1,16 +1,20 @@
-# Python API + FFmpeg + Node.js 22 (required by yt-dlp's current YouTube EJS support)
-FROM node:22-bookworm-slim AS node
+FROM node:22-bookworm-slim AS node-runtime
 FROM python:3.12-slim-bookworm
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
+
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
-COPY requirements.txt .
+COPY requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py worker.py qualities.py ./
-RUN useradd --uid 10001 -m vidlora && mkdir /home/vidlora/tmp && chown -R vidlora:vidlora /home/vidlora/tmp
+COPY app.py ./app.py
+COPY web ./web
+RUN useradd --uid 10001 --create-home vidlora \
+    && mkdir -p /tmp/vidlora \
+    && chown -R vidlora:vidlora /app /tmp/vidlora
 USER vidlora
-ENV TMPDIR=/home/vidlora/tmp
+ENV TMPDIR=/tmp/vidlora
 ENV PYTHONUNBUFFERED=1
-EXPOSE 10000
-CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1 --proxy-headers"]
+EXPOSE 8000
+CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers"]
